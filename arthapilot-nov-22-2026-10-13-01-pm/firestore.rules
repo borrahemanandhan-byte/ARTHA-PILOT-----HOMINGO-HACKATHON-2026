@@ -1,0 +1,460 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== GLOBAL HARDENED PRIMITIVES ====================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isIsoDate(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidCategory(val) {
+      return val is string && val in [
+        'Inventory', 'Rent', 'Electricity', 'Salaries', 'Marketing',
+        'Transportation', 'Software', 'Taxes', 'Utilities', 'Sales', 'Other'
+      ];
+    }
+
+    function isValidPaymentMethod(val) {
+      return val is string && val in [
+        'UPI', 'NEFT/RTGS', 'Bank Transfer', 'Cash', 'Cheque', 'Card'
+      ];
+    }
+
+    function parentWorkspaceExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // ==================== ENTITY VALIDATION BLUEPRINTS ====================
+
+    function isValidUserWorkspace(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'businessName', 'ownerName', 'category', 'businessType',
+        'gstRegistered', 'gstin', 'address', 'city', 'state', 'stateCode',
+        'phone', 'email', 'monthlyRevenueRange', 'monthlyExpenseEstimate',
+        'financialGoals', 'bankName', 'accountNumber', 'ifscCode', 'upiId',
+        'openingCashBalance', 'isDemo', 'onboarded', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'businessName', 'ownerName', 'category', 'businessType',
+        'gstRegistered', 'gstin', 'address', 'city', 'state', 'stateCode',
+        'phone', 'email', 'monthlyRevenueRange', 'monthlyExpenseEstimate',
+        'financialGoals', 'bankName', 'accountNumber', 'ifscCode', 'upiId',
+        'openingCashBalance', 'isDemo', 'onboarded', 'createdAt', 'updatedAt'
+      ]) &&
+      data.ownerId == request.auth.uid &&
+      data.ownerId == userId &&
+      data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 140 &&
+      data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120 &&
+      data.category is string && data.category.size() <= 100 &&
+      data.businessType is string && data.businessType.size() <= 60 &&
+      data.gstRegistered is bool &&
+      data.gstin is string && data.gstin.size() <= 15 &&
+      data.address is string && data.address.size() <= 300 &&
+      data.city is string && data.city.size() <= 80 &&
+      data.state is string && data.state.size() <= 60 &&
+      data.stateCode is string && data.stateCode.size() <= 4 &&
+      data.phone is string && data.phone.size() <= 30 &&
+      data.email is string && data.email.size() <= 160 &&
+      data.monthlyRevenueRange is string && data.monthlyRevenueRange.size() <= 80 &&
+      data.monthlyExpenseEstimate is number && data.monthlyExpenseEstimate >= 0 &&
+      data.financialGoals is list && data.financialGoals.size() <= 10 &&
+      (data.financialGoals.size() == 0 || (data.financialGoals[0] is string && data.financialGoals[0].size() <= 140)) &&
+      data.bankName is string && data.bankName.size() <= 120 &&
+      data.accountNumber is string && data.accountNumber.size() <= 40 &&
+      data.ifscCode is string && data.ifscCode.size() <= 20 &&
+      data.upiId is string && data.upiId.size() <= 100 &&
+      data.openingCashBalance is number &&
+      data.isDemo is bool &&
+      data.onboarded is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'date', 'description', 'amount', 'type',
+        'category', 'paymentMethod', 'isRecurring', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'date', 'description', 'amount', 'type',
+        'category', 'paymentMethod', 'notes', 'isRecurring', 'invoiceId',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.ownerId == request.auth.uid &&
+      data.ownerId == userId &&
+      isIsoDate(data.date) &&
+      data.description is string && data.description.size() >= 1 && data.description.size() <= 240 &&
+      data.amount is number && data.amount > 0 && data.amount <= 1000000000 &&
+      data.type in ['income', 'expense'] &&
+      isValidCategory(data.category) &&
+      isValidPaymentMethod(data.paymentMethod) &&
+      data.isRecurring is bool &&
+      (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+      (!('invoiceId' in data) || (data.invoiceId is string && data.invoiceId.size() <= 128)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidInvoice(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'invoiceNumber', 'customerId', 'customerName', 'customerAddress',
+        'customerState', 'issueDate', 'dueDate', 'status', 'items', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'invoiceNumber', 'customerId', 'customerName', 'customerAddress',
+        'customerGstin', 'customerState', 'issueDate', 'dueDate', 'status', 'items',
+        'notes', 'paymentTerms', 'paidDate', 'createdAt', 'updatedAt'
+      ]) &&
+      data.ownerId == request.auth.uid &&
+      data.ownerId == userId &&
+      data.invoiceNumber is string && data.invoiceNumber.size() >= 1 && data.invoiceNumber.size() <= 60 &&
+      data.customerId is string && data.customerId.size() >= 1 && data.customerId.size() <= 128 &&
+      data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 160 &&
+      data.customerAddress is string && data.customerAddress.size() <= 300 &&
+      (!('customerGstin' in data) || (data.customerGstin is string && data.customerGstin.size() <= 15)) &&
+      data.customerState is string && data.customerState.size() >= 1 && data.customerState.size() <= 60 &&
+      isIsoDate(data.issueDate) &&
+      isIsoDate(data.dueDate) &&
+      data.status in ['Paid', 'Pending', 'Overdue', 'Draft'] &&
+      data.items is list && data.items.size() >= 1 && data.items.size() <= 50 &&
+      data.items[0] is map &&
+      (!('notes' in data) || (data.notes is string && data.notes.size() <= 400)) &&
+      (!('paymentTerms' in data) || (data.paymentTerms is string && data.paymentTerms.size() <= 100)) &&
+      (!('paidDate' in data) || isIsoDate(data.paidDate)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'name', 'contactPerson', 'phone', 'email',
+        'address', 'state', 'stateCode', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'name', 'contactPerson', 'phone', 'email',
+        'address', 'state', 'stateCode', 'gstin', 'createdAt', 'updatedAt'
+      ]) &&
+      data.ownerId == request.auth.uid &&
+      data.ownerId == userId &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+      data.contactPerson is string && data.contactPerson.size() <= 120 &&
+      data.phone is string && data.phone.size() <= 30 &&
+      data.email is string && data.email.size() <= 160 &&
+      data.address is string && data.address.size() <= 300 &&
+      data.state is string && data.state.size() >= 1 && data.state.size() <= 60 &&
+      data.stateCode is string && data.stateCode.size() <= 4 &&
+      (!('gstin' in data) || (data.gstin is string && data.gstin.size() <= 15)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'name', 'hsnCode', 'unit', 'unitPrice', 'gstRate', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'name', 'hsnCode', 'unit', 'unitPrice', 'gstRate', 'description', 'createdAt', 'updatedAt'
+      ]) &&
+      data.ownerId == request.auth.uid &&
+      data.ownerId == userId &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 180 &&
+      data.hsnCode is string && data.hsnCode.size() <= 20 &&
+      data.unit is string && data.unit.size() <= 30 &&
+      data.unitPrice is number && data.unitPrice > 0 && data.unitPrice <= 100000000 &&
+      data.gstRate is number && data.gstRate >= 0 && data.gstRate <= 28 &&
+      (!('description' in data) || (data.description is string && data.description.size() <= 300)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidRecurringItem(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'title', 'type', 'category', 'amount', 'dayOfMonth', 'active', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'title', 'type', 'category', 'amount', 'dayOfMonth', 'active', 'createdAt', 'updatedAt'
+      ]) &&
+      data.ownerId == request.auth.uid &&
+      data.ownerId == userId &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+      data.type in ['income', 'expense'] &&
+      isValidCategory(data.category) &&
+      data.amount is number && data.amount > 0 && data.amount <= 1000000000 &&
+      data.dayOfMonth is number && data.dayOfMonth >= 1 && data.dayOfMonth <= 31 &&
+      data.active is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidLoanObligation(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'lender', 'loanType', 'principal', 'annualRate',
+        'tenureMonths', 'monthlyEmi', 'remainingMonths', 'nextDueDate', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'lender', 'loanType', 'principal', 'annualRate',
+        'tenureMonths', 'monthlyEmi', 'remainingMonths', 'nextDueDate', 'createdAt', 'updatedAt'
+      ]) &&
+      data.ownerId == request.auth.uid &&
+      data.ownerId == userId &&
+      data.lender is string && data.lender.size() >= 1 && data.lender.size() <= 140 &&
+      data.loanType is string && data.loanType.size() >= 1 && data.loanType.size() <= 100 &&
+      data.principal is number && data.principal >= 0 &&
+      data.annualRate is number && data.annualRate >= 0 && data.annualRate <= 50 &&
+      data.tenureMonths is number && data.tenureMonths >= 1 && data.tenureMonths <= 360 &&
+      data.monthlyEmi is number && data.monthlyEmi >= 0 &&
+      data.remainingMonths is number && data.remainingMonths >= 0 &&
+      isIsoDate(data.nextDueDate) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidLoanScenario(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'name', 'loanType', 'amount', 'annualRate', 'tenureMonths',
+        'frequency', 'prepaymentAmount', 'monthlyEmi', 'totalInterest',
+        'totalRepayment', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'name', 'loanType', 'amount', 'annualRate', 'tenureMonths',
+        'frequency', 'prepaymentAmount', 'monthlyEmi', 'totalInterest',
+        'totalRepayment', 'createdAt', 'updatedAt'
+      ]) &&
+      data.ownerId == request.auth.uid &&
+      data.ownerId == userId &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+      data.loanType is string && data.loanType.size() >= 1 && data.loanType.size() <= 100 &&
+      data.amount is number && data.amount >= 0 &&
+      data.annualRate is number && data.annualRate >= 0 && data.annualRate <= 50 &&
+      data.tenureMonths is number && data.tenureMonths >= 1 && data.tenureMonths <= 360 &&
+      data.frequency in ['monthly', 'quarterly'] &&
+      data.prepaymentAmount is number && data.prepaymentAmount >= 0 &&
+      data.monthlyEmi is number && data.monthlyEmi >= 0 &&
+      data.totalInterest is number && data.totalInterest >= 0 &&
+      data.totalRepayment is number && data.totalRepayment >= 0 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // ==================== COLLECTION MATCH BLOCKS ====================
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidId(userId) &&
+        isValidUserWorkspace(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) && isValidId(userId) &&
+        isValidUserWorkspace(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'businessName', 'ownerName', 'category', 'businessType',
+          'gstRegistered', 'gstin', 'address', 'city', 'state', 'stateCode',
+          'phone', 'email', 'monthlyRevenueRange', 'monthlyExpenseEstimate',
+          'financialGoals', 'bankName', 'accountNumber', 'ifscCode', 'upiId',
+          'openingCashBalance', 'isDemo', 'onboarded', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Subcollection: Transactions
+      match /transactions/{transactionId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(transactionId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(transactionId) &&
+          isValidTransaction(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentWorkspaceExists(userId);
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(transactionId) &&
+          isValidTransaction(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'description', 'amount', 'type', 'category',
+            'paymentMethod', 'notes', 'isRecurring', 'invoiceId', 'updatedAt'
+          ]) &&
+          parentWorkspaceExists(userId);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(transactionId) &&
+          parentWorkspaceExists(userId);
+      }
+
+      // Subcollection: GST Invoices
+      match /invoices/{invoiceId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(invoiceId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(invoiceId) &&
+          isValidInvoice(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentWorkspaceExists(userId);
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(invoiceId) &&
+          isValidInvoice(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          existing().status != 'Paid' && (
+            // Action: Mark Paid (strict terminal transition)
+            (incoming().status == 'Paid' &&
+             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paidDate', 'updatedAt'])) ||
+            // Action: Edit Open Invoice (cannot transition to Paid with arbitrary field changes)
+            (incoming().status != 'Paid' &&
+             incoming().diff(existing()).affectedKeys().hasOnly([
+               'invoiceNumber', 'customerId', 'customerName', 'customerAddress',
+               'customerGstin', 'customerState', 'issueDate', 'dueDate', 'status',
+               'items', 'notes', 'paymentTerms', 'updatedAt'
+             ]))
+          ) &&
+          parentWorkspaceExists(userId);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(invoiceId) &&
+          parentWorkspaceExists(userId);
+      }
+
+      // Subcollection: Customers
+      match /customers/{customerId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(customerId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(customerId) &&
+          isValidCustomer(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentWorkspaceExists(userId);
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(customerId) &&
+          isValidCustomer(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'contactPerson', 'phone', 'email', 'address',
+            'state', 'stateCode', 'gstin', 'updatedAt'
+          ]) &&
+          parentWorkspaceExists(userId);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(customerId) &&
+          parentWorkspaceExists(userId);
+      }
+
+      // Subcollection: Products
+      match /products/{productId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(productId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(productId) &&
+          isValidProduct(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentWorkspaceExists(userId);
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(productId) &&
+          isValidProduct(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'hsnCode', 'unit', 'unitPrice', 'gstRate', 'description', 'updatedAt'
+          ]) &&
+          parentWorkspaceExists(userId);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(productId) &&
+          parentWorkspaceExists(userId);
+      }
+
+      // Subcollection: Recurring Bills & Commitments
+      match /recurringItems/{recurringId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(recurringId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(recurringId) &&
+          isValidRecurringItem(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentWorkspaceExists(userId);
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(recurringId) &&
+          isValidRecurringItem(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'type', 'category', 'amount', 'dayOfMonth', 'active', 'updatedAt'
+          ]) &&
+          parentWorkspaceExists(userId);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(recurringId) &&
+          parentWorkspaceExists(userId);
+      }
+
+      // Subcollection: Loan Obligations
+      match /loans/{loanId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(loanId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(loanId) &&
+          isValidLoanObligation(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentWorkspaceExists(userId);
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(loanId) &&
+          isValidLoanObligation(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'lender', 'loanType', 'principal', 'annualRate', 'tenureMonths',
+            'monthlyEmi', 'remainingMonths', 'nextDueDate', 'updatedAt'
+          ]) &&
+          parentWorkspaceExists(userId);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(loanId) &&
+          parentWorkspaceExists(userId);
+      }
+
+      // Subcollection: Saved Loan Scenarios
+      match /loanScenarios/{scenarioId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(scenarioId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(scenarioId) &&
+          isValidLoanScenario(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentWorkspaceExists(userId);
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(scenarioId) &&
+          isValidLoanScenario(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'loanType', 'amount', 'annualRate', 'tenureMonths',
+            'frequency', 'prepaymentAmount', 'monthlyEmi', 'totalInterest',
+            'totalRepayment', 'updatedAt'
+          ]) &&
+          parentWorkspaceExists(userId);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(scenarioId) &&
+          parentWorkspaceExists(userId);
+      }
+    }
+  }
+}

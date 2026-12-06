@@ -1,0 +1,234 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Private Indian SME business profile, opening cash balance, and bank/UPI invoice payment details scoped strictly to the signed-in owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 100 },
+        "businessType": { "type": "string", "maxLength": 60 },
+        "gstRegistered": { "type": "boolean" },
+        "gstin": { "type": "string", "maxLength": 15 },
+        "address": { "type": "string", "maxLength": 300 },
+        "city": { "type": "string", "maxLength": 80 },
+        "state": { "type": "string", "maxLength": 60 },
+        "stateCode": { "type": "string", "maxLength": 4 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 160 },
+        "monthlyRevenueRange": { "type": "string", "maxLength": 80 },
+        "monthlyExpenseEstimate": { "type": "number" },
+        "financialGoals": { "type": "array", "description": "Bounded list of up to 10 business financial goals." },
+        "bankName": { "type": "string", "maxLength": 120 },
+        "accountNumber": { "type": "string", "maxLength": 40 },
+        "ifscCode": { "type": "string", "maxLength": 20 },
+        "upiId": { "type": "string", "maxLength": 100 },
+        "openingCashBalance": { "type": "number" },
+        "isDemo": { "type": "boolean" },
+        "onboarded": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "businessName",
+        "ownerName",
+        "category",
+        "businessType",
+        "gstRegistered",
+        "gstin",
+        "address",
+        "city",
+        "state",
+        "stateCode",
+        "phone",
+        "email",
+        "monthlyRevenueRange",
+        "monthlyExpenseEstimate",
+        "financialGoals",
+        "bankName",
+        "accountNumber",
+        "ifscCode",
+        "upiId",
+        "openingCashBalance",
+        "isDemo",
+        "onboarded",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Individual business income or expense ledger entry imported from bank/Tally CSV or logged manually.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "description": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "amount": { "type": "number" },
+        "type": { "type": "string", "enum": ["income", "expense"] },
+        "category": { "type": "string", "enum": ["Inventory", "Rent", "Electricity", "Salaries", "Marketing", "Transportation", "Software", "Taxes", "Utilities", "Sales", "Other"] },
+        "paymentMethod": { "type": "string", "enum": ["UPI", "NEFT/RTGS", "Bank Transfer", "Cash", "Cheque", "Card"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "isRecurring": { "type": "boolean" },
+        "invoiceId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "date", "description", "amount", "type", "category", "paymentMethod", "isRecurring", "createdAt", "updatedAt"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "GST tax invoice prepared for an intra-state or inter-state customer.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invoiceNumber": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "customerAddress": { "type": "string", "maxLength": 300 },
+        "customerGstin": { "type": "string", "maxLength": 15 },
+        "customerState": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "issueDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "dueDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "status": { "type": "string", "enum": ["Paid", "Pending", "Overdue", "Draft"] },
+        "items": { "type": "array", "description": "Bounded list of 1 to 50 invoice line items." },
+        "notes": { "type": "string", "maxLength": 400 },
+        "paymentTerms": { "type": "string", "maxLength": 100 },
+        "paidDate": { "type": "string", "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "invoiceNumber", "customerId", "customerName", "customerAddress", "customerState", "issueDate", "dueDate", "status", "items", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "B2B or retail customer contact record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "contactPerson": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 300 },
+        "state": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "stateCode": { "type": "string", "maxLength": 4 },
+        "gstin": { "type": "string", "maxLength": 15 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "contactPerson", "phone", "email", "address", "state", "stateCode", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Catalog product or service with HSN code and GST rate.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "hsnCode": { "type": "string", "maxLength": 20 },
+        "unit": { "type": "string", "maxLength": 30 },
+        "unitPrice": { "type": "number" },
+        "gstRate": { "type": "number" },
+        "description": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "hsnCode", "unit", "unitPrice", "gstRate", "createdAt", "updatedAt"]
+    },
+    "RecurringItem": {
+      "title": "RecurringItem",
+      "description": "Recurring monthly business bill or inflow used by the cash-flow forecast engine.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "type": { "type": "string", "enum": ["income", "expense"] },
+        "category": { "type": "string", "enum": ["Inventory", "Rent", "Electricity", "Salaries", "Marketing", "Transportation", "Software", "Taxes", "Utilities", "Sales", "Other"] },
+        "amount": { "type": "number" },
+        "dayOfMonth": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "type", "category", "amount", "dayOfMonth", "active", "createdAt", "updatedAt"]
+    },
+    "LoanObligation": {
+      "title": "LoanObligation",
+      "description": "Existing business loan obligation factored into debt-service health and affordability.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lender": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "loanType": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "principal": { "type": "number" },
+        "annualRate": { "type": "number" },
+        "tenureMonths": { "type": "number" },
+        "monthlyEmi": { "type": "number" },
+        "remainingMonths": { "type": "number" },
+        "nextDueDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "lender", "loanType", "principal", "annualRate", "tenureMonths", "monthlyEmi", "remainingMonths", "nextDueDate", "createdAt", "updatedAt"]
+    },
+    "LoanScenario": {
+      "title": "LoanScenario",
+      "description": "Saved EMI planner scenario for side-by-side loan comparison.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "loanType": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "amount": { "type": "number" },
+        "annualRate": { "type": "number" },
+        "tenureMonths": { "type": "number" },
+        "frequency": { "type": "string", "enum": ["monthly", "quarterly"] },
+        "prepaymentAmount": { "type": "number" },
+        "monthlyEmi": { "type": "number" },
+        "totalInterest": { "type": "number" },
+        "totalRepayment": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "loanType", "amount", "annualRate", "tenureMonths", "frequency", "prepaymentAmount", "monthlyEmi", "totalInterest", "totalRepayment", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Private owner-only business profile, bank payment details, and opening cash balance."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Owner-scoped business income and expense ledger entries."
+    },
+    "/users/{userId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Owner-scoped GST invoices with bounded line item arrays."
+    },
+    "/users/{userId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Owner-scoped customer directory."
+    },
+    "/users/{userId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Owner-scoped product and HSN catalog."
+    },
+    "/users/{userId}/recurringItems/{recurringId}": {
+      "schema": { "$ref": "#/entities/RecurringItem" },
+      "description": "Owner-scoped monthly recurring bills and commitments."
+    },
+    "/users/{userId}/loans/{loanId}": {
+      "schema": { "$ref": "#/entities/LoanObligation" },
+      "description": "Owner-scoped active business loan obligations."
+    },
+    "/users/{userId}/loanScenarios/{scenarioId}": {
+      "schema": { "$ref": "#/entities/LoanScenario" },
+      "description": "Owner-scoped saved loan comparison scenarios."
+    }
+  }
+}

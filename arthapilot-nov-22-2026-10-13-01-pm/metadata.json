@@ -1,0 +1,6 @@
+{
+  "name": "ArthaPilot",
+  "description": "Your AI-Powered Financial Co-Pilot for Indian Small Businesses — GST invoicing, cash-flow forecasting, expense intelligence, EMI planning, and financial health analysis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
